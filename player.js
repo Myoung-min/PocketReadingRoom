@@ -25,6 +25,7 @@ let offset = 0;
 let playing = false;
 let resumeAfterSeek = false;
 let active = null;
+let startTimer;
 let voice;
 let voices = [];
 let preference = "";
@@ -53,25 +54,34 @@ function display(follow = false) {
 }
 
 function stop() {
+  clearTimeout(startTimer);
   active = null;
   if (synth) synth.cancel();
   playing = false;
 }
 
 function speak() {
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+    notice.textContent = "이 브라우저는 웹 낭독을 지원하지 않습니다. 브라우저의 소리 내어 읽기를 사용해 주세요.";
+    return;
+  }
   const line = sentences[index];
   const text = line.textContent.trim();
   const start = offset;
   const utterance = new SpeechSynthesisUtterance(text.slice(start));
   active = utterance;
-  utterance.lang = voice.lang;
-  utterance.voice = voice;
+  utterance.lang = voice?.lang || "en-US";
+  if (voice) utterance.voice = voice;
   utterance.rate = Number(speed.value);
+  utterance.onstart = () => {
+    if (active === utterance) clearTimeout(startTimer);
+  };
   utterance.onboundary = event => {
     if (active === utterance && event.name === "word") offset = start + event.charIndex;
   };
   utterance.onend = () => {
     if (active !== utterance) return;
+    clearTimeout(startTimer);
     active = null;
     offset = 0;
     index++;
@@ -85,15 +95,22 @@ function speak() {
       speak();
     }
   };
-  utterance.onerror = () => {
+  utterance.onerror = event => {
     if (active !== utterance) return;
     stop();
     display();
-    notice.textContent = "낭독이 중단됐습니다. 다시 시도하거나 다른 목소리를 선택해 주세요.";
+    if (["language-unavailable", "voice-unavailable"].includes(event?.error)) {
+      notice.textContent = "영어 음성을 사용할 수 없습니다. 휴대폰의 텍스트 읽어주기 설정에서 영어 음성 데이터를 확인해 주세요.";
+    } else if (!voice || event?.error === "synthesis-unavailable") {
+      notice.textContent = "브라우저가 기본 영어 음성을 재생하지 못했습니다. Edge 메뉴의 소리 내어 읽기를 시도해 주세요.";
+    } else {
+      notice.textContent = "낭독이 중단됐습니다. 다시 시도하거나 다른 목소리를 선택해 주세요.";
+    }
   };
   playing = true;
   display(true);
-  synth.speak(utterance);
+  startTimer = setTimeout(() => utterance.onerror(), 12000);
+  try { synth.speak(utterance); } catch { utterance.onerror(); }
 }
 
 function online(v) {
@@ -110,9 +127,9 @@ function priority(v) {
 function showVoice() {
   picker.value = voice?.name || "";
   picker.disabled = !voice;
-  toggle.disabled = !voice || !sentences.length;
+  toggle.disabled = !sentences.length;
   if (!voice) {
-    service.textContent = "기기에서 영어 음성을 찾을 수 없습니다.";
+    service.textContent = "브라우저에 기본 영어 음성으로 읽기를 요청합니다.";
   } else if (online(voice)) {
     service.textContent = "온라인 음성으로 들으면 읽을 문장이 음성 서비스로 전송됩니다.";
   } else {
@@ -124,7 +141,7 @@ function findVoice() {
   voices = (synth?.getVoices() || [])
     .filter(v => /^en([-_]|$)/i.test(v.lang))
     .sort((a, b) => priority(b) - priority(a));
-  if (playing && !voices.some(v => v.name === voice.name)) {
+  if (playing && voice && !voices.some(v => v.name === voice.name)) {
     stop();
     display();
     notice.textContent = "사용 중인 음성이 사라졌습니다. 목소리를 확인한 뒤 다시 재생해 주세요.";
@@ -136,7 +153,7 @@ function findVoice() {
     option.title = v.name;
     return option;
   }));
-  if (!voices.length) picker.add(new Option("영어 음성 없음", ""));
+  if (!voice) picker.add(new Option("기본 영어", ""));
   showVoice();
 }
 
@@ -178,6 +195,7 @@ toggle.onclick = () => {
     stop();
     display();
   } else {
+    if (!voice) findVoice();
     speak();
   }
 };
@@ -322,7 +340,7 @@ async function openFile() {
   index = finished ? sentences.length - 1 : Math.min(Number(saved) || 0, sentences.length - 1);
   position.max = sentences.length;
   position.disabled = false;
-  toggle.disabled = !voice;
+  toggle.disabled = false;
   if (index) sentences[index].scrollIntoView({block:"center"});
   else window.scrollTo(0,0);
   alignedY = scrollY;
