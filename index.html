@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영문 독서실</title>
+<meta name="theme-color" content="#faf7ef">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<link rel="stylesheet" href="reader.css">
+<body class="empty">
+
+<main>
+<header>
+<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4">
+<circle cx="16" cy="16" r="11"/><path d="M16 0Q17 15 32 16Q17 17 16 32Q15 17 0 16Q15 15 16 0Z" fill="currentColor"/>
+<path d="M5 5L27 27M5 27L27 5"/>
+</svg>
+<strong>영문 독서실</strong>
+<select id="works" aria-label="작품 선택"></select>
+<select id="files" aria-label="파일 선택"></select>
+<button type="button" id="add" aria-label="소설 추가">＋ 추가</button>
+</header>
+<input type="file" id="imports" hidden multiple>
+<div id="importStatus" role="status"></div>
+<div class="chapter">
+<div class="number">나의 책장</div>
+<h1>영문 독서실</h1>
+<svg aria-hidden="true" viewBox="0 0 410 170">
+<defs>
+<linearGradient id="mist"><stop stop-color="white" stop-opacity="0"/><stop offset=".35" stop-color="white"/></linearGradient>
+<mask id="fade"><rect width="410" height="170" fill="url(#mist)"/></mask>
+<path id="fir" d="M0 0v-9l-10 2 7-11-5 2 6-11-4 2 6-19 6 19-4-2 6 11-5-2 7 11-9-2v9Z"/>
+<g id="trees"><use href="#fir" transform="translate(0 2) scale(.61)"/><use href="#fir" x="10"/><use href="#fir" transform="translate(19 3) scale(.78)"/></g>
+</defs>
+<g mask="url(#fade)">
+<circle cx="296" cy="68" r="32" fill="#dfaa6d"/>
+<path fill="#dfe2d4" d="M20 131L119 81 135 86 173 59 183 63 213 43 270 86 289 79 331 104 384 78 409 87V158H20Z"/>
+<path fill="#bdcec2" d="M0 150L86 111 125 104 160 88 191 100 206 99 249 119 282 104 307 107 355 75 365 76 410 46V166H0Z"/>
+<path fill="#8faea3" d="M0 168V130Q120 94 189 126T322 121L410 94V168Z"/>
+<path fill="#eceddf" d="M210 134L407 132 410 170H98L237 149 308 145Z"/>
+<path fill="none" stroke="#99aea4" d="M181 161h65m-24-5h57m-4-5h15m-4 11h43m-49-22h35m-2 9h29"/>
+<g fill="#63887f"><use href="#trees" transform="translate(136 134) scale(.88)"/><use href="#trees" transform="translate(170 140) scale(.68)"/><use href="#trees" transform="translate(327 134) scale(.82)"/><use href="#trees" transform="translate(361 133) scale(1.26)"/></g>
+<g fill="#345f57">
+<path d="M0 170V143L95 130 144 139 165 138 197 148 210 153 152 159 104 170ZM410 111L395 113 364 129 344 135 325 147 353 151 365 161 339 170H410Z"/>
+<use href="#trees" transform="translate(97 147) scale(1.18)"/><use href="#trees" transform="translate(376 146) scale(1.58)"/>
+</g>
+<g stroke="#496257" stroke-width="2.4" fill="none">
+<path d="M175 146L226 133 243 131 254 135M298 128L359 137M208 138V153M227 133V149M310 130V148M330 133V144"/>
+<path stroke-width="1.2" d="M182 144V135L234 122V132M206 139V129M305 130V120L354 128M325 133V124M210 149L225 135M229 64q6-2 10 4 3-7 10-8M248 48q4-1 7 3 1-5 7-6M219 50q3 0 5 2 2-4 5-4"/>
+</g></g></svg>
+</div>
+<section id="welcome">
+<h2>읽을 책을 가져오세요</h2>
+<p>휴대폰에 있는 ZIP 파일을 그대로 선택하세요.<br>HTML과 TXT 파일도 여러 개씩 열 수 있습니다.</p>
+<button type="button" id="choose">소설 불러오기 <span aria-hidden="true">→</span></button>
+<p class="small">소설과 읽던 위치는 이 브라우저에 저장됩니다. 사이트 데이터를 지우면 기록도 사라지니 원본은 보관해 주세요.</p>
+<p class="small">온라인 음성으로 들을 때는 읽을 문장이 음성 서비스로 전송됩니다.</p>
+<div id="offline" role="status"></div>
+</section>
+<article lang="en"></article>
+<div class="end">✦</div>
+</main>
+<dialog id="libraryDialog" aria-labelledby="libraryTitle">
+<form id="libraryForm">
+<strong id="libraryTitle">작품 선택</strong>
+<div id="nowPlaying"></div>
+<label>작품<select id="pickWork" autofocus></select></label>
+<label>파일<select id="pickFile"></select></label>
+<button type="button" id="moreBooks">＋ 소설 추가</button>
+<div class="actions">
+<button type="button" id="closeLibrary">취소</button>
+<button type="submit">열기</button>
+</div>
+</form>
+</dialog>
+<footer>
+<div class="player">
+<div id="notice" role="status"></div>
+<button type="button" id="libraryButton" aria-label="작품 선택" aria-haspopup="dialog" aria-controls="libraryDialog" title="작품 선택" disabled>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+<span id="nowBook">작품 선택</span><span id="nowPart"></span>
+</button>
+<div class="voices">
+<select id="voice" aria-label="영어 목소리" aria-describedby="service"></select>
+<span id="service"></span>
+</div>
+<div class="transport">
+<button type="button" id="previous" aria-label="이전 문장" title="이전 문장">
+<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 2h2v14H2zM16 2L5 9l11 7Z"/></svg>
+</button>
+<button type="button" id="toggle" aria-pressed="false" aria-label="듣기">
+<svg viewBox="0 0 16 16" aria-hidden="true"><path class="play" d="M3 1L15 8 3 15Z"/><path class="pause" d="M2 2h4v12H2zM10 2h4v12h-4z"/></svg>
+<span>듣기</span>
+</button>
+<button type="button" id="next" aria-label="다음 문장" title="다음 문장">
+<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M14 2h2v14h-2zM2 2l11 7-11 7Z"/></svg>
+</button>
+</div>
+<div class="track"><input type="range" id="position" aria-label="낭독 문장" min="1" value="1"></div>
+<span id="count"></span>
+<select id="speed" aria-label="낭독 속도">
+<option value=".8">0.8배</option><option value=".9">0.9배</option><option value="1" selected>1배</option>
+<option value="1.1">1.1배</option><option value="1.2">1.2배</option><option value="1.5">1.5배</option><option value="2">2배</option>
+</select>
+</div>
+</footer>
+<script src="fflate.js"></script>
+<script src="storage.js"></script>
+<script src="player.js"></script>
+</body>
+</html>
