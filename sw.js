@@ -11,7 +11,7 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET" || !allowed.has(event.request.url)) return;
   event.respondWith(caches.open(version).then(async cache => {
     try {
-      const response = await fetch(event.request);
+      const response = await fetch(event.request, {cache:"no-cache"});
       if (response.ok) {
         await cache.put(event.request, response.clone());
         return response;
