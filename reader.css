@@ -161,3 +161,14 @@ article span.marked{text-decoration:underline;text-decoration-color:#bb815a;text
   #voice{width:44px}
   #speed{width:44px}
 }
+
+#night{width:100%;height:42px;border:1px solid var(--rule);border-radius:9px;justify-content:space-between}
+#night::after{content:"꺼짐";font-size:13px}
+#night[aria-pressed=true]::after{content:"켜짐";color:var(--copper)}
+:root.night{color-scheme:dark;--paper:#000;--ink:#e0e0de;--pine:#aedacc;--copper:#efb381;--rule:#393b3b}
+.night :is(footer,blockquote,#libraryDialog,#marks,#importDialog,#libraryDialog select,#importStatus:not(:empty)){background:#101313;color:var(--ink)}
+.night :is(#count,#libraryDialog label,#marksStatus,.small,#folderHelp,#marks .deleteMark){color:#c2c8c6}
+.night :is(#toggle,#libraryDialog button[type=submit],#saveMark,#chooseFolder,#choose){background:#245f53;color:#fff}
+.night #saveMark:disabled,.night button:hover:not(:disabled){background:#283e39;color:#f0f6f3}
+.night article span.current,.night .current{background:#473b21;box-shadow:0 0 0 4px #473b21;color:#fff2cf}
+.night .chapter svg{opacity:.62}

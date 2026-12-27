@@ -366,6 +366,20 @@ function openWork() {
   return openFile();
 }
 
+
+const night = document.querySelector("#night");
+function setNight(on) {
+  document.documentElement.classList.toggle("night", on);
+  night.setAttribute("aria-pressed",String(on));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content",on ? "#000000" : "#faf7ef");
+}
+setNight(recall("night") === "1");
+night.onclick = () => {
+  const on = !document.documentElement.classList.contains("night");
+  setNight(on);
+  store("night",on ? "1" : "0");
+};
+
 const libraryButton = document.querySelector("#libraryButton");
 const libraryDialog = document.querySelector("#libraryDialog");
 const pickWork = document.querySelector("#pickWork");
