@@ -46,6 +46,7 @@ function display(follow = false) {
   article.querySelector(".current")?.classList.remove("current");
   const line = sentences[index];
   line.classList.add("current");
+  marksButton.classList.toggle("marked", line.classList.contains("marked"));
   const box = line.getBoundingClientRect();
   if (follow && (box.top < 12 || box.bottom > document.querySelector("footer").getBoundingClientRect().top - 16)) {
     line.scrollIntoView({block: "center"});
@@ -227,7 +228,7 @@ function recall(key) {
 }
 
 function store(key, value) {
-  try { localStorage.setItem("pocketRoom:" + key, String(value)); }
+  try { localStorage.setItem("pocketRoom:" + key, String(value)); return true; }
   catch { notice.textContent = "브라우저에 읽은 위치를 저장할 수 없습니다."; }
 }
 
@@ -309,7 +310,7 @@ async function openFile() {
   sentences = [];
   index = offset = 0;
   article.replaceChildren();
-  previous.disabled = next.disabled = toggle.disabled = position.disabled = true;
+  marksButton.disabled = previous.disabled = next.disabled = toggle.disabled = position.disabled = true;
   const bookName = current.book.replace(/^영문\s+/, "");
   document.querySelector("h1").textContent = bookName;
   document.querySelector("#nowBook").textContent = bookName;
@@ -339,7 +340,8 @@ async function openFile() {
   finished = saved === "done";
   index = finished ? sentences.length - 1 : Math.min(Number(saved) || 0, sentences.length - 1);
   position.max = sentences.length;
-  position.disabled = false;
+  position.disabled = marksButton.disabled = false;
+  paintMarks();
   toggle.disabled = false;
   if (index) sentences[index].scrollIntoView({block:"center"});
   else window.scrollTo(0,0);
@@ -388,6 +390,104 @@ document.querySelector("#libraryForm").onsubmit = event => {
   files.value = pickFile.value;
   return openFile();
 };
+
+
+const marksButton = document.querySelector("#marksButton");
+const marksDialog = document.querySelector("#marks");
+const saveMark = document.querySelector("#saveMark");
+const marksStatus = document.querySelector("#marksStatus");
+const markList = document.querySelector("#markList");
+let targetMark;
+let marks = JSON.parse(recall("bookmarks") || "[]");
+
+function paintMarks() {
+  article.querySelectorAll(".marked").forEach(el => el.classList.remove("marked"));
+  for (const mark of marks) {
+    if (mark.key === current?.key) sentences[mark.at]?.classList.add("marked");
+  }
+  marksButton.classList.toggle("marked", !!sentences[index]?.classList.contains("marked"));
+}
+
+function updateMarks(nextMarks) {
+  if (!store("bookmarks", JSON.stringify(nextMarks))) {
+    marksStatus.textContent = "저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.";
+    return;
+  }
+  marks = nextMarks;
+  paintMarks();
+  renderMarks();
+}
+
+async function jumpToMark(mark) {
+  const item = allBooks.find(book => book.key === mark.key);
+  if (!item) {
+    marksStatus.textContent = "이 파일이 책장에 없습니다. 같은 파일을 다시 불러와 주세요.";
+    return;
+  }
+  marksDialog.close();
+  stop();
+  if (current.key !== item.key || !sentences.length) {
+    works.value = item.book;
+    fillFiles(item.book, files);
+    files.value = item.path;
+    await openFile();
+    if (current.key !== item.key || !sentences.length) return;
+  }
+  moveTo(Math.min(mark.at, sentences.length - 1));
+}
+
+function renderMarks() {
+  const saved = marks.some(m => m.key === targetMark.key && m.at === targetMark.at);
+  saveMark.disabled = saved;
+  saveMark.textContent = saved ? "저장된 문장" : "이 문장 저장";
+  marksStatus.textContent = marks.length ? "저장한 문장 " + marks.length + "개" : "아직 저장한 문장이 없습니다.";
+  markList.replaceChildren();
+  for (const mark of marks) {
+    const row = document.createElement("div");
+    row.className = "markRow";
+    const go = document.createElement("button");
+    go.className = "goMark";
+    const info = document.createElement("span");
+    info.className = "markInfo";
+    info.textContent = mark.label + " · " + (mark.at + 1) + "번째 문장";
+    const text = document.createElement("span");
+    text.className = "markText";
+    text.lang = "en";
+    text.textContent = mark.quote;
+    go.append(info, text);
+    go.onclick = () => jumpToMark(mark);
+    const remove = document.createElement("button");
+    remove.className = "deleteMark";
+    remove.textContent = "삭제";
+    remove.setAttribute("aria-label", info.textContent + " 북마크 삭제");
+    remove.onclick = () => updateMarks(marks.filter(m => m !== mark));
+    row.append(go, remove);
+    markList.append(row);
+  }
+}
+
+marksButton.onclick = () => {
+  captureScroll();
+  targetMark = {
+    key:current.key, at:index, quote:sentences[index].textContent.trim().slice(0,160),
+    label:document.querySelector("#nowBook").textContent + " " + fileLabel(current)
+  };
+  document.querySelector("#markPreview").textContent = targetMark.quote;
+  renderMarks();
+  marksDialog.showModal();
+  markList.scrollTop = 0;
+};
+saveMark.onclick = () => {
+  updateMarks([targetMark, ...marks]);
+  markList.scrollTop = 0;
+};
+document.querySelector("#closeMarks").onclick = () => marksDialog.close();
+window.addEventListener("storage", event => {
+  if (event.key && !event.key.endsWith(":bookmarks")) return;
+  marks = JSON.parse(recall("bookmarks") || "[]");
+  paintMarks();
+  if (marksDialog.open) renderMarks();
+});
 
 async function loadLibrary() {
   previous.disabled = next.disabled = position.disabled = true;

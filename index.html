@@ -82,12 +82,25 @@
 </div>
 </form>
 </dialog>
+<dialog id="marks" aria-labelledby="marksTitle">
+<div class="marksHeading">
+<strong id="marksTitle">북마크</strong>
+<button type="button" id="closeMarks" aria-label="북마크 닫기">×</button>
+</div>
+<div id="markPreview" lang="en"></div>
+<button type="button" id="saveMark">이 문장 저장</button>
+<div id="marksStatus" role="status"></div>
+<div id="markList"></div>
+</dialog>
 <footer>
 <div class="player">
 <div id="notice" role="status"></div>
 <button type="button" id="libraryButton" aria-label="작품 선택" aria-haspopup="dialog" aria-controls="libraryDialog" title="작품 선택" disabled>
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
 <span id="nowBook">작품 선택</span><span id="nowPart"></span>
+</button>
+<button type="button" id="marksButton" title="북마크" aria-label="북마크" aria-haspopup="dialog" aria-controls="marks" disabled>
+<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg>
 </button>
 <div class="voices">
 <select id="voice" aria-label="영어 목소리" aria-describedby="service"></select>
