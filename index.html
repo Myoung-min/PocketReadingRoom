@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#faf7ef">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.workers.dev; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <link rel="stylesheet" href="reader.css">
 <body class="empty">
 
@@ -74,6 +74,7 @@
 <strong id="libraryTitle">작품 선택</strong>
 <div id="nowPlaying"></div>
 <button type="button" id="night" aria-pressed="false">검은 화면</button>
+<button type="button" id="syncButton"><span>동기화</span><span id="syncStatus" role="status">연결 전</span></button>
 <label>작품<select id="pickWork" autofocus></select></label>
 <label>파일<select id="pickFile"></select></label>
 <button type="button" id="moreBooks">＋ 소설 추가</button>

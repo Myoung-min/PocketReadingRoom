@@ -237,6 +237,7 @@ function savePosition() {
   store("at:" + current.key, finished ? "done" : index);
   store("file:" + current.book, current.key);
   store("book", current.book);
+  notePosition();
 }
 
 function captureScroll() {
@@ -300,7 +301,7 @@ function fileLabel(item) {
   return (files.selectedIndex + 1) + "/" + files.length;
 }
 
-async function openFile() {
+async function openFile(userChoice = true) {
   captureScroll();
   stop();
   resumeAfterSeek = false;
@@ -346,7 +347,9 @@ async function openFile() {
   if (index) sentences[index].scrollIntoView({block:"center"});
   else window.scrollTo(0,0);
   alignedY = scrollY;
+  fileOpening = userChoice === false;
   display();
+  fileOpening = false;
 }
 
 function fillFiles(book, list) {
@@ -361,9 +364,9 @@ function fillFiles(book, list) {
   list.value = selected.path;
 }
 
-function openWork() {
+function openWork(userChoice = true) {
   fillFiles(works.value, files);
-  return openFile();
+  return openFile(userChoice);
 }
 
 
@@ -427,6 +430,7 @@ function updateMarks(nextMarks) {
     marksStatus.textContent = "저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.";
     return;
   }
+  noteMarks(marks,nextMarks);
   marks = nextMarks;
   paintMarks();
   renderMarks();
@@ -450,6 +454,24 @@ async function jumpToMark(mark) {
   moveTo(Math.min(mark.at, sentences.length - 1));
 }
 
+async function fillPreview(mark,text) {
+  const item = allBooks.find(b=>b.key === mark.key);
+  if (!item) return;
+  try {
+    let n = 0;
+    const body = await readBook(item);
+    for (const line of body.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      for (const part of segmenter.segment(line.trim())) {
+        if (n++ !== mark.at) continue;
+        mark.quote = part.segment.trim().slice(0,160);
+        text.textContent = mark.quote;
+        return;
+      }
+    }
+  } catch { /* 기기에 책이 없어도 북마크는 유지한다. */ }
+}
+
 function renderMarks() {
   const saved = marks.some(m => m.key === targetMark.key && m.at === targetMark.at);
   saveMark.disabled = saved;
@@ -467,7 +489,8 @@ function renderMarks() {
     const text = document.createElement("span");
     text.className = "markText";
     text.lang = "en";
-    text.textContent = mark.quote;
+    text.textContent = mark.quote || "기기에서 문장을 찾는 중…";
+    if (!mark.quote) fillPreview(mark,text);
     go.append(info, text);
     go.onclick = () => jumpToMark(mark);
     const remove = document.createElement("button");
@@ -503,11 +526,252 @@ window.addEventListener("storage", event => {
   if (marksDialog.open) renderMarks();
 });
 
+const syncButton = document.querySelector("#syncButton");
+const syncStatus = document.querySelector("#syncStatus");
+const pairInput = location.hash.startsWith("#pair=") ? location.hash.slice(6) : "";
+if (pairInput) history.replaceState(null, "", location.pathname);
+window.addEventListener("hashchange", () => {
+  if (location.hash.startsWith("#pair=")) location.reload();
+});
+const enc = new TextEncoder();
+const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,"0")).join("");
+const hash = async bytes => hex(await crypto.subtle.digest("SHA-256", bytes));
+const syncFiles = new Map();
+let room, syncTimer, pendingSync, syncing = false;
+let records = JSON.parse(recall("changes") || "{}");
+let version = Number(recall("version")) || 0;
+let dirty = !!recall("pending");
+let fileOpening = false;
+let lastLocal = 0;
+
+function syncLabel(text) {
+  syncStatus.textContent = text;
+}
+
+async function connect() {
+  const link = pairInput || recall("link");
+  if (!link) return;
+  if (await hash(enc.encode("room:" + link)) !== "7db8e4dab2f5cecd4ab77803d3d3173658698a3fc0d04cebf46de1176e3b2b47") {
+    syncLabel("연결 QR을 다시 확인하세요");
+    return;
+  }
+  const [host, secret] = link.split(":");
+  const bytes = Uint8Array.from(secret.match(/../g), x => parseInt(x,16));
+  const key = await crypto.subtle.importKey("raw",bytes,"AES-GCM",false,["encrypt","decrypt"]);
+  room = {key, url:"https://" + host + "/sync", auth:await hash(bytes)};
+  if (pairInput) {
+    if (!store("link",link)) throw Error();
+    importStatus.textContent = "이 브라우저를 연결했습니다. 같은 소설을 열면 읽던 위치가 이어집니다.";
+  }
+  syncLabel("연결 중");
+}
+
+// 파일명이나 본문 대신 기기끼리 같은 파일을 찾기 위한 식별값만 쓴다.
+async function identifyFiles() {
+  syncFiles.clear();
+  await Promise.all(allBooks.map(async item => {
+    const basename = item.key.split("/").pop().normalize("NFC");
+    item.syncId = (await hash(enc.encode(basename))).slice(0,24);
+    syncFiles.set(item.syncId,item);
+  }));
+}
+
+function rememberChange(id, value, time = Date.now()) {
+  if (!id || (records[id] && records[id][0] >= time)) return;
+  records[id] = [time, value];
+  dirty = true;
+}
+
+function persistChanges() {
+  store("changes",JSON.stringify(records));
+  store("pending",dirty ? "1" : "");
+  store("version",version);
+}
+
+function queueSync(immediate = false) {
+  persistChanges();
+  if (!room) return;
+  syncLabel("저장 중");
+  if (immediate) return exchange(false);
+  if (!syncTimer) syncTimer = setTimeout(() => exchange(false), 4500);
+}
+
+function notePosition() {
+  if (fileOpening || !current?.syncId) return;
+  const id = current.syncId;
+  const value = finished ? "done" : index;
+  if (records[id]?.[1] === value && records[id][0] === lastLocal) return;
+  lastLocal = Math.max(Date.now(), lastLocal + 1, (records[id]?.[0] || 0) + 1);
+  rememberChange(id,value,lastLocal);
+  queueSync();
+}
+
+function markId(mark) {
+  const item = allBooks.find(book => book.key === mark.key);
+  return item?.syncId ? item.syncId + ":" + mark.at : null;
+}
+
+function noteMarks(before, after) {
+  const old = new Set(before.map(markId));
+  const next = new Set(after.map(markId));
+  for (const id of new Set([...old, ...next])) {
+    if (id && next.has(id) !== old.has(id)) {
+      rememberChange(id,next.has(id) ? 1 : 0,Math.max(Date.now(),(records[id]?.[0] || 0)+1));
+    }
+  }
+  queueSync(true);
+}
+
+function seedExisting() {
+  for (const file of allBooks) {
+    const value = recall("at:" + file.key);
+    if (value === null || value === "0" || records[file.syncId]) continue;
+    const lastInBook = recall("file:" + file.book) === file.key;
+    const latest = lastInBook && recall("book") === file.book;
+    rememberChange(file.syncId,value === "done" ? "done" : Number(value),latest ? (pairInput ? 4 : 3) : lastInBook ? 2 : 1);
+  }
+  for (const mark of marks) {
+    const id = markId(mark);
+    if (id && !records[id]) rememberChange(id,1,1);
+  }
+  persistChanges();
+}
+
+async function seal(text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({name:"AES-GCM",iv},room.key,enc.encode(text));
+  const bytes = new Uint8Array(12+cipher.byteLength);
+  bytes.set(iv);
+  bytes.set(new Uint8Array(cipher),12);
+  let binary = "";
+  for (let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(binary);
+}
+
+async function unseal(data) {
+  const bytes = Uint8Array.from(atob(data), c=>c.charCodeAt(0));
+  const clear = await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12)},room.key,bytes.slice(12));
+  return JSON.parse(new TextDecoder().decode(clear));
+}
+
+function mergeChanges(incoming) {
+  dirty = false;
+  for (const [id,remote] of Object.entries(incoming)) {
+    const local = records[id];
+    if (!local || remote[0] >= local[0]) records[id] = remote;
+  }
+  for (const [id,entry] of Object.entries(records)) {
+    if (!incoming[id] || entry[0] > incoming[id][0]) dirty = true;
+  }
+}
+
+async function applyChanges(follow) {
+  const latest = new Map();
+  const saved = [];
+  for (const [key,[when,value]] of Object.entries(records).sort((a,b)=>b[1][0]-a[1][0])) {
+    const [id,at] = key.split(":");
+    const item = syncFiles.get(id);
+    if (!item) continue;
+    if (at !== undefined) {
+      if (value) {
+        const prior = marks.find(m=>m.key===item.key && m.at===Number(at));
+        saved.push(prior || {key:item.key,at:Number(at),label:item.book.replace(/^영문\s+/,"") + " · " + item.name});
+      }
+    } else {
+      store("at:" + item.key,value);
+      if (!latest.has(item.book)) latest.set(item.book,{item,when,value});
+    }
+  }
+  for (const old of marks) if (!markId(old)) saved.push(old);
+  if (JSON.stringify(marks) !== JSON.stringify(saved)) {
+    marks = saved;
+    store("bookmarks",JSON.stringify(marks));
+    paintMarks();
+    if (marksDialog.open) renderMarks();
+  }
+  for (const [book,{item}] of latest) store("file:" + book,item.key);
+  const top = latest.values().next().value;
+  if (!top || !current || !follow || playing || marksDialog.open || libraryDialog.open) return;
+  const target = top.item;
+  store("book",target.book);
+  const same = current.key === target.key;
+  if (same && (finished ? "done" : index) === top.value) return;
+  works.value = target.book;
+  fillFiles(target.book, files);
+  files.value = target.path;
+  await openFile(false);
+}
+
+async function exchange(follow = true) {
+  clearTimeout(syncTimer);
+  syncTimer = null;
+  if (!room) return;
+  if (syncing) {
+    pendingSync = pendingSync || follow;
+    return;
+  }
+  syncing = true;
+  const started = lastLocal;
+  try {
+    for (let attempt=0; attempt<3; attempt++) {
+      const snapshot = JSON.stringify(records);
+      const data = dirty ? await seal(snapshot) : null;
+      const body = JSON.stringify({slot:"main",auth:room.auth,rev:version,data});
+      const res = await fetch(room.url,{method:"POST",body,keepalive:body.length<60000,credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(12000)});
+      if (!res.ok) throw Error();
+      const result = await res.json();
+      if (result.saved) dirty = snapshot !== JSON.stringify(records);
+      else mergeChanges(result.data ? await unseal(result.data) : {});
+      version = result.rev;
+      persistChanges();
+      if (!dirty) break;
+    }
+    await applyChanges(follow && started===lastLocal);
+    syncLabel(dirty ? "저장 대기" : "동기화 완료");
+    if (dirty) queueSync();
+  } catch {
+    syncLabel("연결 대기 · 다시 시도");
+    if (dirty && !document.hidden && navigator.onLine) syncTimer = setTimeout(()=>exchange(true),30000);
+  } finally {
+    syncing = false;
+    if (pendingSync !== undefined) {
+      const again = pendingSync;
+      pendingSync = undefined;
+      exchange(again);
+    }
+  }
+}
+
+async function startSync() {
+  try {
+    if (!room) await connect();
+    await identifyFiles();
+    seedExisting();
+    await exchange(true);
+  } catch { syncLabel("연결 상태 확인"); }
+}
+syncButton.onclick = () => {
+  if (!room) {
+    syncLabel("PC의 연결 QR을 열어 주세요");
+    return;
+  }
+  libraryDialog.close();
+  exchange(true);
+};
+document.addEventListener("visibilitychange",()=>{
+  if (document.hidden) {
+    if (dirty) exchange(false);
+  } else exchange(true);
+});
+window.addEventListener("online",()=>exchange(true));
+window.addEventListener("pageshow",event=>{if(event.persisted) exchange(true);});
+window.addEventListener("pagehide",()=>{if (dirty) exchange(false)});
+
 async function loadLibrary() {
   previous.disabled = next.disabled = position.disabled = true;
   allBooks = await getShelf();
   const books = [...new Set(allBooks.map(item => item.book))];
-  if (!books.length) return;
+  if (!books.length) return startSync();
   document.body.classList.remove("empty");
   for (const list of [works, pickWork]) {
     list.replaceChildren(...books.map(book => new Option(book.replace(/^영문\s+/, ""), book)));
@@ -515,7 +779,8 @@ async function loadLibrary() {
   libraryButton.disabled = false;
   const last = recall("book");
   if (books.includes(last)) works.value = last;
-  return openWork();
+  await openWork(false);
+  return startSync();
 }
 works.onchange = openWork;
 files.onchange = openFile;

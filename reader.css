@@ -172,3 +172,7 @@ article span.marked{text-decoration:underline;text-decoration-color:#bb815a;text
 .night #saveMark:disabled,.night button:hover:not(:disabled){background:#283e39;color:#f0f6f3}
 .night article span.current,.night .current{background:#473b21;box-shadow:0 0 0 4px #473b21;color:#fff2cf}
 .night .chapter svg{opacity:.62}
+
+#syncButton,#pairButton{justify-content:space-between;width:100%;min-height:40px;height:auto;padding:7px 10px;font-size:13px;border:1px solid var(--rule);border-radius:9px}
+#syncStatus{font-weight:400}
+#linkQR{width:min(100%,285px);margin:auto}
